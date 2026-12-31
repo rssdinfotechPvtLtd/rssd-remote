@@ -1,0 +1,30 @@
+name: Import and brand source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Check our connection server from outside
+        run: |
+          for p in 21115 21116 21117; do timeout 8 bash -c "</dev/tcp/remote.rssdinfotech.com/$p" && echo "TCP $p open" || echo "::warning::TCP $p closed"; done
+          timeout 8 bash -c "</dev/tcp/remote.rssdinfotech.com/21118" 2>/dev/null && echo "::warning::21118 is open" || echo "TCP 21118 closed (as wanted)"
+      - name: Get RustDesk 1.5.5 at the exact reviewed commits
+        run: |
+          git clone -q --depth 1 -b 1.5.5 --recurse-submodules --shallow-submodules https://github.com/rustdesk/rustdesk.git "$RUNNER_TEMP/src"
+          test "$(git -C "$RUNNER_TEMP/src" rev-parse HEAD)" = "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf"
+          test "$(git -C "$RUNNER_TEMP/src/libs/hbb_common" rev-parse HEAD)" = "4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae"
+      - name: Apply our name, icon and server
+        run: |
+          pip3 install --break-system-packages -q pillow==11.3.0
+          python3 rssd/brand.py "$RUNNER_TEMP/src" --host remote.rssdinfotech.com --key "aALcuCdV3+11tzF+GuG8RoorxVE7BDDsDSDXicIk5+M=" --source "https://github.com/$GITHUB_REPOSITORY" --logo rssd/logo.png
+      - name: Save to this repository
+        run: |
+          rsync -a --exclude .git --exclude .github/workflows "$RUNNER_TEMP/src/" ./
+          git config user.name "RSSD build"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f .
+          git diff --cached --name-only | grep '^.github/workflows/' && { echo "workflow files changed"; exit 1; }
+          git commit -q -m "RSSD-Remote: RustDesk 1.5.5 with RSSD name, icon and server" && git push
