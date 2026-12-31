@@ -1,0 +1,28 @@
+name: Check connection server
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Test the ports from outside
+        run: |
+          cat > t.py <<'PY'
+          import socket, sys
+          H, bad = sys.argv[1], 0
+          for p, want in ((21115, True), (21116, True), (21117, True), (21118, False), (21119, False)):
+              try: socket.create_connection((H, p), 8).close(); up = True
+              except OSError: up = False
+              ok = up == want; bad += not ok
+              print(("OK  " if ok else "BAD "), "TCP", p, "open" if up else "closed")
+          i = b"rssdcheck1"; peer = b"\x0a" + bytes([len(i)]) + i
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5); up = False
+          for _ in range(3):
+              try: s.sendto(b"\x32" + bytes([len(peer)]) + peer, (H, 21116)); up = s.recv(500)[:1] == b"\x3a"
+              except OSError: pass
+              if up: break
+          bad += not up; print("OK  " if up else "BAD ", "UDP 21116", "server answered" if up else "no answer")
+          print(f"::{'error' if bad else 'notice'}::{'Problem found' if bad else 'All ports good, server answers'}"); sys.exit(bool(bad))
+          PY
+          python3 t.py remote.rssdinfotech.com
