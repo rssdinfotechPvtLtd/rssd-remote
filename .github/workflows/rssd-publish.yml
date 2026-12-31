@@ -1,0 +1,22 @@
+name: Publish apps with RSSD names
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release download rssd-remote-1.0 -D in; ls -l in; mkdir out
+          pick() { f=$(ls in/$1 2>/dev/null | head -1); if [ -n "$f" ]; then cp "$f" "out/$2"; else echo "::warning::$2 is not built yet"; fi; }
+          pick '*-x86_64.exe' RSSD-Remote-Windows.exe
+          pick '*-x86_64.dmg' RSSD-Remote-Mac-Intel.dmg
+          pick '*-aarch64.dmg' RSSD-Remote-Mac-Apple-chip.dmg
+          pick '*-universal*.apk' RSSD-Remote-Android.apk
+          (cd out && sha256sum * | tee SHA256SUMS.txt)
+          gh release view v1.0.0 >/dev/null 2>&1 || gh release create v1.0.0 --latest --title "RSSD-Remote 1.0" --notes "Based on RustDesk 1.5.5, AGPL-3.0. Source code is in this repository."
+          gh release upload v1.0.0 out/* --clobber
